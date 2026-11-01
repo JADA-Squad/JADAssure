@@ -196,3 +196,38 @@ def test_executive_gets_answers_from_live_figures(client, jm, monkeypatch):
     use_provider(monkeypatch, Scripted(msg(use("t1", "get_outcomes"), stop="tool_use"), answer))
     _, r = chat(client, executive, "How much leakage have we found?")
     assert r.json()["items"][-1]["text"].startswith("Potential leakage is 4530")
+
+
+def test_every_lookup_works_for_every_role_on_real_data(client, session, jm):
+    """Regression: list_check_runs returned ORM rows that couldn't be serialized once runs existed."""
+    from app.core.tenancy import TenantContext
+    from app.domains.access.models import User
+    from app.domains.assistant.tools import TOOLS, to_json
+
+    fid = str(finding(session, "incorrect_rate").id)
+    for user in session.scalars(select(User).where(User.org_id == jm.id)):
+        ctx = TenantContext(user_id=user.id, org_id=jm.id, role=user.role)
+        for t in TOOLS:
+            if t.read is not None and t.allowed(user.role):
+                out = to_json(t.read(session, ctx, {"finding_id": fid}))
+                assert out and "Error" not in out[:20], (user.role, t.name)
+
+
+def test_a_failing_lookup_does_not_break_the_chat(client, session, jm, monkeypatch):
+    from app.domains.assistant import tools
+
+    def broken(*_):
+        raise RuntimeError("database hiccup")
+
+    from dataclasses import replace
+
+    monkeypatch.setitem(tools.BY_NAME, "get_outcomes", replace(tools.BY_NAME["get_outcomes"], read=broken))
+    executive = _demo(client, "executive", "jm.com")
+    provider = Scripted(msg(use("t1", "get_outcomes"), stop="tool_use"),
+                        msg(text("The overview figures are unavailable right now.")))
+    use_provider(monkeypatch, provider)
+    _, r = chat(client, executive, "How much have we recovered?")
+    assert r.status_code == 200, r.text
+    sent = provider.calls[1]["messages"][-1]["content"][0]
+    assert sent["is_error"] is True and "system error" in sent["content"]
+    assert r.json()["items"][-1]["text"] == "The overview figures are unavailable right now."

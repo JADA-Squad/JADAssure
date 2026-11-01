@@ -5,6 +5,7 @@ AssistantAction (GR-17). The loop is bounded (D-6). The message history is appen
 edited, so earlier turns are replayed exactly as they were produced.
 """
 
+import logging
 from datetime import date
 from typing import Any
 
@@ -19,6 +20,7 @@ from app.domains.assistant.tools import BY_NAME, ToolError, to_json, tools_for
 from app.domains.audit import service as audit
 
 MAX_STEPS = 8
+log = logging.getLogger("jadassure.assistant")
 NOTE_PREFIX = "[System note, not written by the user]"
 ROLE_LABELS = {"admin": "Administrator", "analyst": "Finance analyst", "approver": "Finance approver",
                "commercial": "Commercial manager", "executive": "Executive viewer"}
@@ -75,14 +77,21 @@ def _run_tool(session: Session, ctx: TenantContext, conv: AssistantConversation,
     try:
         if tool is None or not tool.allowed(ctx.role):
             raise ToolError("This tool isn't available to your role")
-        if tool.read is not None:
-            result["content"] = to_json(tool.read(session, ctx, args))
-            return result
-        summary = tool.prepare(session, ctx, args)  # type: ignore[misc]
+        with session.begin_nested():  # a failing tool rolls back only itself, not the turn
+            if tool.read is not None:
+                result["content"] = to_json(tool.read(session, ctx, args))
+                return result
+            summary = tool.prepare(session, ctx, args)  # type: ignore[misc]
     except ToolError as exc:
         return {**result, "content": str(exc), "is_error": True}
     except HTTPException as exc:
         return {**result, "content": str(exc.detail), "is_error": True}
+    except Exception:
+        # A broken lookup must not break the whole chat: the model gets an error result and answers
+        # with what it has. Logged with the tool name only, never the arguments or data (GR-15).
+        log.exception("assistant tool %s failed", block.name)
+        return {**result, "content": "This lookup failed because of a system error. Tell the user it is "
+                                     "unavailable right now; don't guess the data.", "is_error": True}
     action = AssistantAction(org_id=ctx.org_id, user_id=ctx.user_id, conversation_id=conv.id, tool_use_id=block.id,
                              tool=tool.name, params=dict(args), summary=summary)
     session.add(action)

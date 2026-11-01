@@ -31,6 +31,7 @@ from app.domains.reporting import pricing
 from app.domains.reporting import service as reporting
 from app.domains.rules import engine
 from app.domains.rules.models import ROOT_CAUSES, Finding
+from app.domains.rules.runs_router import CheckRunOut
 from app.domains.rules.runs_router import list_runs as _list_runs
 
 MAX_RESULT_CHARS = 12_000
@@ -176,7 +177,8 @@ def _terms(session: Session, ctx: TenantContext, args: dict) -> Any:
 
 
 def _runs(session: Session, ctx: TenantContext, args: dict) -> Any:
-    return _list_runs(limit=5, ctx=ctx, session=session)
+    # The route returns ORM rows (FastAPI converts them); convert here too, or json.dumps fails.
+    return [CheckRunOut.model_validate(r) for r in _list_runs(limit=5, ctx=ctx, session=session)]
 
 
 # ---------------------------------------------------------------- write tools: prepare + execute
