@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { CHECK_LABELS, FINDING_STATUS_LABELS, formatDate, formatMoney } from "../../components/format";
 import { RunChecksButton } from "../../components/RunChecksButton";
+import { TriagePanel } from "../assistant/AgentBoxes";
 import { findingsApi, type QueueFilters } from "./api";
 
 const PAGE_SIZE = 50;
@@ -47,6 +48,8 @@ export function FindingsPage() {
         </div>
         <RunChecksButton />
       </div>
+
+      <TriagePanel />
 
       <section className="card stack">
         <div className="filters" role="search" aria-label="Filter findings">

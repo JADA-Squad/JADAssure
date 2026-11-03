@@ -149,7 +149,7 @@ Cross-cutting: `app/core/jobs.py` + `app/worker.py` (BE-008).
 | `recovery` | recovery tracker | FE-005 |
 | `pricing` | pricing opportunities | FE-008 |
 | `settings` | users, AI, retention, audit | FE-009 |
-| `assistant` | assistant chat panel with action cards (on every screen) | FE-010 |
+| `assistant` | assistant chat panel with action cards; mission agent boxes | FE-010, FE-011 |
 
 ## 5. Tech stack (decided; do not change without recording a new decision here)
 

@@ -160,3 +160,17 @@ Needs Claude: an API key on the server and the admin's opt-in (see RUNNING.md). 
    no tools that change anything.
 
 Every prepared, confirmed and cancelled action is in the audit history.
+
+**Mission agents** (same AI setting). Each one runs on request, takes up to a minute, and returns a
+labelled suggestion. None of them changes anything.
+
+- **Investigate with AI** on a finding (analyst): the agent reads the finding, the customer's recent
+  invoices, payments, credits and deliveries, other findings and the contract terms. It returns a
+  recommendation, a root cause, a note for the approver, and what it checked. **Use this draft**
+  fills the proposal form; you review it and click Propose.
+- **Triage open findings with AI** on the Findings queue: related findings grouped with the reason,
+  possible false alarms with the reason, and a suggested review order, each linking to the finding.
+  After a newer check run it's marked out of date. **Dismiss** hides it.
+- **Map this file with AI** on an import review (admin): the agent proposes a mapping, dry-runs it,
+  adjusts it, and shows what committing would do (for the Beyon manual file: 2 rows import, the
+  `Qty = n/a` row is rejected). **Apply this mapping** fills the form; you save and commit.

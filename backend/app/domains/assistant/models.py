@@ -43,3 +43,22 @@ class AssistantAction(IdMixin, TimestampMixin, OrgScopedMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="proposed")
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+AGENT_KINDS = ("investigation", "triage", "onboarding")
+
+
+class AgentRun(IdMixin, TimestampMixin, OrgScopedMixin, Base):
+    """One run of a mission agent (BE-035..BE-037, decision 0011). Its result is a labelled suggestion:
+    nothing in it changes data until a person acts on it."""
+
+    __tablename__ = "agent_run"
+    __table_args__ = (one_of("kind", AGENT_KINDS),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20))
+    subject_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    tools_used: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    dismissed: Mapped[bool] = mapped_column(default=False)

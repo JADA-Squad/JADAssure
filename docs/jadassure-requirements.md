@@ -216,7 +216,7 @@ All imports are untrusted input (GR-07) and are validated at the boundary.
 |---|---|---|
 | FR-43 | Any signed-in user can chat with an assistant that looks things up and prepares actions using only the tools their role permits. Each prepared change runs only after that user confirms it, with their own permissions, and is audited as done via the assistant. | Auto |
 | FR-44 | An investigation agent gathers the records behind a finding and drafts a root cause and approver note for the analyst to accept or edit. | Auto |
-| FR-45 | After a check run, a triage agent groups related findings, flags likely false alarms and suggests a review order. Suggestions only. | Auto |
+| FR-45 | After a check run, on request, a triage agent groups related findings, flags likely false alarms and suggests a review order. Suggestions only. | Auto |
 | FR-46 | An onboarding agent profiles a new source's files, proposes mappings, test-imports and iterates on errors, then hands the administrator a ready-to-commit import. | Auto |
 
 ### Data lifecycle and demo

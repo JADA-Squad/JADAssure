@@ -2,22 +2,22 @@
 
 ## ⏵ Resume here
 
-*Updated 2026-10-30, end of session 10.*
+*Updated 2026-11-02, session 11.*
 
-- **Agentic AI started (decision 0009).** BE-034 + FE-010 are Built: an Assistant panel on every
-  screen. Claude looks things up with tools limited to the user's role; every change it suggests is
-  a card that runs only on the user's Confirm, re-checked against their role and the record's state
-  (new guardrail GR-17). Since BE-031, BE-033 (user name/email correction) is also Built.
-- **To try it:** add `ANTHROPIC_API_KEY` to `.env`, `docker compose up -d`, then as admin choose
-  Claude in Access & settings (RUNNING.md). Without a key the panel explains what's needed.
-  Browser-checked without a key: prepared-action card rendered, confirmed, overview refreshed.
-  The full Claude loop is covered by `tests/test_assistant.py` with a scripted model, but has not
-  yet run against the real API.
-- **Owner checkpoints pending:** M0–M5, plus BE-033, BE-034, FE-010. Nothing is Done until the owner
-  promotes it.
-- **Live site:** Render Blueprint still to be applied by the owner (docs/deployment.md).
-- **Exact next action (agent):** BE-035 investigation agent, then BE-036 triage agent, then BE-037
-  onboarding agent, each on the prepared-action pattern.
+- **Agentic AI (decisions 0009–0011).** All Built, awaiting owner checkpoint:
+  - BE-034/FE-010: the Assistant chat on every screen (role-scoped tools; changes only as cards the
+    user confirms, GR-17).
+  - BE-035: Investigate with AI on a finding (draft root cause + approver note; Use this draft fills
+    the proposal form).
+  - BE-036: AI triage on the Findings queue (groups, possible false alarms, review order; on request).
+  - BE-037: Map this file with AI on import review (proposes, dry-runs, iterates; admin applies and commits).
+  - BE-038: provider switchable per org: offline reader, Claude or OpenAI (`OPENAI_MODEL` gpt-6.1-sol on
+    the pilot; the assistant uses OpenAI's Responses API).
+- **Verified:** all of the above on real OpenAI locally and in the browser on Beyon (then reset). The
+  live pilot runs the Assistant on OpenAI after the check-runs crash fix (`fcd1c00`).
+- **Owner actions:** rotate the OpenAI/Anthropic keys (they appeared in a session log); the Anthropic
+  key needs a workspace scope; checkpoints M0–M5 and Done promotions.
+- **Exact next action:** owner checkpoint of the agents; then any follow-ups from that review.
 
 ## Handoff protocol
 
@@ -103,3 +103,4 @@ flowchart LR
 | 2026-10-26 | 8 | M4: contract upload (PDF/DOCX/TXT, signature checks, sha256, DocumentStore, text extraction); AI provider interface with offline stub default and Claude adapter (claude-opus-5-5, structured output, fallbacks) behind an audited opt-in + key; proposed-term extraction with verbatim-passage verification and ambiguity flags; confirm/edit/reject with audit; settings (schedule, provider, retention purge) and org data deletion with tombstone; Rules & agreements and Access & settings screens; Orchard demo hours for scenario 4. Fixes: alembic constraint double-prefix, transient Windows file lock during scripted edits (retry), stale container env for ANTHROPIC_MODEL (recreate, not restart), users table overflow. Decision 0007. |
 | 2026-10-26 | 9 | M5: recurrence flagged at check-run time and a prevented-recurrence estimate on Overview; pricing opportunities from confirmed contract price vs cost with a configurable target margin; AI mapping suggestions (deterministic value evidence first, provider second, filtered, never auto-applied) and labelled, audited finding summaries; QA-001 acceptance test for all eight scenarios with NFR-04 timing; docs/walkthrough.md. Fixes found in the browser: two quick Apply clicks lost one mapping (stale state, now functional updates); after sign-out the next user landed on the previous user's page; unit prices shown as 12.5. Decision 0008. |
 | 2026-10-30 | 10 | Agentic assistant (BE-034, FE-010): role-scoped tool registry over the existing services, bounded Claude tool-use loop via `AnthropicProvider.converse`, write tools that only prepare `assistant_action` rows, confirm/cancel endpoints that re-check role and state in a savepoint, audited without chat text; panel with action cards on every screen. FR-43–FR-46, GR-17, decision 0009, migration 0006; engine domains barred from importing `assistant`. Roadmap rows BE-035–BE-037 in Backlog. Earlier in the session: BE-033 user name/email correction, demo renames to JM/Beyon, seed `--reset`, JM demo script. |
+| 2026-11-02 | 11 | OpenAI provider (BE-038, Responses API for tools), assistant crash fix for orgs with check runs, and mission agents (BE-035 investigation, BE-036 triage, BE-037 onboarding, FE-011): one-shot runs on the assistant loop ending in a validated `submit_*` result stored as `agent_run`; new read tools get_customer_activity, get_import_profile, test_mapping (dry run). Decision 0011, migration 0007. Verified on real OpenAI. |

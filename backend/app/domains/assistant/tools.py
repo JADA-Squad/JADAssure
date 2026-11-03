@@ -368,5 +368,144 @@ TOOLS: tuple[Tool, ...] = (
 BY_NAME = {t.name: t for t in TOOLS}
 
 
+# ---------------------------------------------------------------- mission lookups (BE-035..BE-037, decision 0011)
+# Read-only like the others. The chat assistant gets them too, under the same role rules.
+
+def _customer_activity(session: Session, ctx: TenantContext, args: dict) -> Any:
+    from datetime import timedelta
+
+    from sqlalchemy import func, literal_column, select
+
+    from app.domains.ingestion.models import BillableEvent, Credit, Customer, Invoice, InvoiceLine, PaymentAllocation
+
+    try:
+        customer = get_scoped(session, Customer, _uuid(args, "customer_id"), ctx)
+    except HTTPException:
+        raise ToolError("No such customer in your organization") from None
+    months = min(max(int(args.get("months") or 6), 1), 12)
+    since = date.today() - timedelta(days=31 * months)
+    invoices = []
+    for inv in session.scalars(select(Invoice).where(Invoice.org_id == ctx.org_id, Invoice.customer_id == customer.id,
+                                                     Invoice.invoice_date >= since)
+                               .order_by(Invoice.invoice_date.desc()).limit(24)):
+        lines = session.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id)).all()
+        paid = session.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount), 0))
+                              .where(PaymentAllocation.invoice_id == inv.id))
+        invoices.append({"number": inv.number, "date": inv.invoice_date, "currency": inv.currency,
+                         "correction_reference": inv.correction_reference, "paid": paid,
+                         "lines": [{"item": ln.item_code, "quantity": ln.quantity, "unit_price": ln.unit_price,
+                                    "discount_pct": ln.discount_pct, "net": ln.net_amount,
+                                    "period": [ln.service_period_start, ln.service_period_end]} for ln in lines]})
+    credits = [{"amount": c.amount, "currency": c.currency, "date": c.credit_date, "reason_code": c.reason_code,
+                "approval_ref": c.approval_ref}
+               for c in session.scalars(select(Credit).where(Credit.org_id == ctx.org_id,
+                                                             Credit.customer_id == customer.id,
+                                                             Credit.credit_date >= since).limit(24))]
+    month = func.to_char(BillableEvent.service_date, literal_column("'YYYY-MM'"))
+    deliveries = [{"item": item, "month": m, "quantity": qty, "unit": unit}
+                  for item, m, qty, unit in session.execute(
+                      select(BillableEvent.item_code, month, func.sum(BillableEvent.quantity), BillableEvent.unit)
+                      .where(BillableEvent.org_id == ctx.org_id, BillableEvent.customer_id == customer.id,
+                             BillableEvent.service_date >= since)
+                      .group_by(BillableEvent.item_code, month, BillableEvent.unit).order_by(month).limit(60))]
+    return {"customer": customer.name, "since": since, "invoices": invoices, "credits": credits,
+            "deliveries_by_month": deliveries}
+
+
+def _batch(session: Session, ctx: TenantContext, args: dict):
+    from app.domains.ingestion.models import ImportBatch
+
+    try:
+        batch = get_scoped(session, ImportBatch, _uuid(args, "import_id"), ctx)
+    except HTTPException:
+        raise ToolError("No such import in your organization") from None
+    if batch.status != "profiled":
+        raise ToolError(f"This import is already {batch.status}; only an unfinished import can be mapped")
+    return batch
+
+
+def _file(batch) -> tuple[list[str], list[dict[str, str]]]:
+    from app.domains.ingestion.service import _load_file
+
+    try:
+        return _load_file(batch)
+    except FileNotFoundError:
+        raise ToolError("The uploaded file is no longer stored; ask the admin to upload it again") from None
+
+
+def _import_profile(session: Session, ctx: TenantContext, args: dict) -> Any:
+    from app.domains.ai.router import value_evidence
+    from app.domains.ingestion.registry import RECORDS
+
+    batch = _batch(session, ctx, args)
+    spec = RECORDS[batch.record_type]
+    headers, rows = _file(batch)
+    p = batch.profile or {}
+    mapping = p.get("mapping", {})
+    unmapped = [h for h in headers if h not in mapping]
+    evidence = value_evidence(session, batch, spec, unmapped, rows, set(mapping.values()))
+    return {
+        "record_type": spec.label, "row_count": len(rows),
+        "columns": [{"name": h, "examples": [r.get(h, "")[:40] for r in rows[:3]], "mapped_to": mapping.get(h)}
+                    for h in headers],
+        "target_fields": [{"name": f.name, "type": f.type, "required": f.required, "description": f.description,
+                           "refers_to": f.ref} for f in spec.fields],
+        "current_mapping_result": {"missing_required_fields": p.get("missing_required_fields"),
+                                   "can_commit": p.get("can_commit")},
+        "suggestions_from_values": [s.model_dump() for s in evidence],
+    }
+
+
+def dry_run(session: Session, ctx: TenantContext, batch, mapping: dict[str, str]) -> dict[str, Any]:
+    """What committing with this mapping would do. Nothing is saved (GR-17)."""
+    from app.domains.ingestion.models import DataSource
+    from app.domains.ingestion.parsing import suggest_mapping
+    from app.domains.ingestion.registry import RECORDS
+    from app.domains.ingestion.service import _row_errors, _validate_mapping, build_profile
+
+    spec = RECORDS[batch.record_type]
+    headers, rows = _file(batch)
+    try:
+        clean = _validate_mapping(spec, headers, mapping)
+    except HTTPException as exc:
+        raise ToolError(str(exc.detail)) from None
+    source = session.get(DataSource, batch.data_source_id)
+    p = build_profile(session, ctx.org_id, source, spec, headers, rows, clean, suggest_mapping(headers, spec))
+    inverse = {field: col for col, field in clean.items()}
+    rejected = sum(1 for row in rows if _row_errors(spec, inverse, row)[1])
+    return {"mapping": clean, "can_commit": p["can_commit"], "rows": p["row_count"],
+            "rows_with_invalid_values": rejected, "missing_required_fields": p["missing_required_fields"],
+            "unmapped_columns": p["unmapped_columns"],
+            "invalid_values": [{"field": f["field"], "count": f["invalid_count"], "samples": f["invalid_samples"]}
+                               for f in p["fields"] if f["invalid_count"]],
+            "unknown_references": p["unmatched_references"], "new_records": p["new_records"],
+            "existing_records": p["existing_records"], "duplicate_ids_in_file": p["duplicate_ids_in_file"]}
+
+
+def _test_mapping(session: Session, ctx: TenantContext, args: dict) -> Any:
+    mapping = args.get("mapping")
+    if not isinstance(mapping, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in mapping.items()):
+        raise ToolError("mapping must be an object of column name → field name")
+    return dry_run(session, ctx, _batch(session, ctx, args), mapping)
+
+
+TOOLS = TOOLS + (
+    Tool("get_customer_activity", "A customer's recent invoices (lines, amounts paid), credits and deliveries by "
+         "month, to check a finding against its history.", (Cap.VIEW_FINDINGS,),
+         {"customer_id": {"type": "string", "description": "Customer id (from a finding)"},
+          "months": {"type": "integer", "minimum": 1, "maximum": 12}}, ("customer_id",), read=_customer_activity),
+    Tool("get_import_profile", "An uploaded file waiting to be imported: its columns with examples, the target "
+         "fields, the current mapping result and suggestions from the values.", (Cap.MANAGE_DATA,),
+         {"import_id": {"type": "string"}}, ("import_id",), read=_import_profile),
+    Tool("test_mapping", "Dry-run a column-to-field mapping on an uploaded file: what committing it would do. "
+         "Saves nothing.", (Cap.MANAGE_DATA,),
+         {"import_id": {"type": "string"},
+          "mapping": {"type": "object", "additionalProperties": {"type": "string"},
+                      "description": "column name to target field name"}}, ("import_id", "mapping"),
+         read=_test_mapping),
+)
+BY_NAME = {t.name: t for t in TOOLS}
+
+
 def tools_for(role: str) -> list[Tool]:
     return [t for t in TOOLS if t.allowed(role)]

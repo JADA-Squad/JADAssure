@@ -221,3 +221,6 @@ textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); bo
 .assistant-msg .assistant-table th, .assistant-msg .assistant-table td { overflow-wrap: normal; word-break: normal; hyphens: auto; }
 .assistant-table td:first-child { white-space: nowrap; }
 .assistant-msg.bot:has(.assistant-table) { max-width: 100%; }
+
+.triage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.triage-grid h3 { margin: 0 0 6px; font-size: 14px; }

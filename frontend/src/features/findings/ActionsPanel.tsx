@@ -5,6 +5,8 @@ import { Link } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { downloadFile } from "../../components/download";
 import { CORRECTION_STATUS_LABELS, formatMoney, ROOT_CAUSE_LABELS } from "../../components/format";
+import { InvestigationBox } from "../assistant/AgentBoxes";
+import type { InvestigationResult } from "../assistant/api";
 import { useAuth } from "../auth/AuthContext";
 import { findingsApi, type FindingDetail } from "./api";
 
@@ -60,6 +62,15 @@ export function ActionsPanel({ f }: { f: FindingDetail }) {
   const busy = assign.isPending || propose.isPending || decide.isPending;
   const myId = session?.me.user.id;
   const canExport = session?.me.capabilities.includes("export_corrections") ?? false;
+  // BE-035: the agent's draft fills the proposal form; the person reviews it and proposes.
+  const canDraft = can("propose") || (f.status === "open" && can("assign") && can("reject"));
+  async function useDraft(d: InvestigationResult) {
+    if (!can("propose")) await assign.mutateAsync(myId ?? null); // Take ownership first, as on screen
+    setCategory(d.root_cause_category);
+    setCause(d.root_cause);
+    setNote(d.approver_note);
+    setMode("propose");
+  }
   const decisionButtons = (["approve", "send-back", "reject", "write-off"] as Decision[]).filter((d) => can(d.replace("-", "_")));
 
   return (
@@ -223,6 +234,10 @@ export function ActionsPanel({ f }: { f: FindingDetail }) {
             </div>
           )}
         </div>
+      )}
+
+      {["open", "in_review", "proposed"].includes(f.status) && (
+        <InvestigationBox findingId={f.id} onUseDraft={canDraft ? (d) => void useDraft(d) : undefined} />
       )}
 
       <div className="ai-box">

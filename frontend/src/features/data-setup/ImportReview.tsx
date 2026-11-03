@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "../../api/client";
+import { OnboardingBox } from "../assistant/AgentBoxes";
 import { dataSetupApi, type ImportBatch, type RecordType } from "./api";
 
 interface Props {
@@ -159,6 +160,7 @@ export function ImportReview({ batch, recordType, onClose }: Props) {
             )}
           </div>
         )}
+        {editable && <OnboardingBox importId={batch.id} onApply={(m) => setMapping(m)} />}
         {editable && (
           <div className="row" style={{ marginTop: 8 }}>
             <button className="btn" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>

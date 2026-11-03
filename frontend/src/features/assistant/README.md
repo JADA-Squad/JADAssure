@@ -1,6 +1,10 @@
 # assistant
 
-**Built:** FE-010. Status: Built, awaiting owner checkpoint.
+**Built:** FE-010, FE-011. Status: Built, awaiting owner checkpoint.
+
+`AgentBoxes.tsx` (FE-011): `InvestigationBox` on the finding page (Use this draft fills the proposal
+form), `TriagePanel` on the findings queue, `OnboardingBox` on import review (Apply this mapping).
+All labelled as AI suggestions, hidden or explained when AI is off.
 
 `AssistantPanel.tsx` is mounted once in the app layout, so an **Assistant** button sits on every
 screen. The panel shows the conversation, a "Looked up …" line for each read, and a card for each
@@ -15,6 +19,6 @@ needs `ANTHROPIC_API_KEY` and the org's opt-in; it's covered by `backend/tests/t
 The assistant chat panel.
 
 ## Task IDs
-FE-010
+FE-010, FE-011
 
 Read each task's exact Acceptance Criteria in `docs/jadassure-task-board.csv` before implementing. Don't infer them from this README.

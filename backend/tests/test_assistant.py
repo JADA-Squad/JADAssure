@@ -204,12 +204,20 @@ def test_every_lookup_works_for_every_role_on_real_data(client, session, jm):
     from app.domains.access.models import User
     from app.domains.assistant.tools import TOOLS, to_json
 
-    fid = str(finding(session, "incorrect_rate").id)
+    from app.domains.ingestion.models import DataSource
+    from tests.ingest_helpers import upload
+
+    f = finding(session, "incorrect_rate")
+    admin = _demo(client, "admin", "jm.com")
+    src = session.scalar(select(DataSource).where(DataSource.org_id == jm.id, DataSource.name == "Manual uploads"))
+    batch = upload(client, admin, str(src.id), "customer", "customer_id,name,currency\nX-1,Test Co,USD\n")
+    args = {"finding_id": str(f.id), "customer_id": str(f.customer_id), "import_id": batch["id"],
+            "mapping": batch["profile"]["mapping"]}
     for user in session.scalars(select(User).where(User.org_id == jm.id)):
         ctx = TenantContext(user_id=user.id, org_id=jm.id, role=user.role)
         for t in TOOLS:
             if t.read is not None and t.allowed(user.role):
-                out = to_json(t.read(session, ctx, {"finding_id": fid}))
+                out = to_json(t.read(session, ctx, args))
                 assert out and "Error" not in out[:20], (user.role, t.name)
 
 
